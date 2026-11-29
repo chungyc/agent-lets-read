@@ -120,4 +120,4 @@ completion notice starting with
 `wrote current_reader_response.md` and `[Tools: read_file(...)]` listing
 `memory.md`, `predictions/hall_of_fame.md`, `current_research.md`,
 `chunks/by_chronology.md`, `entries/by_chronology.md`, and any other files
-read, with no tool calls.
+read, with no tool calls (do not call `send_message`).

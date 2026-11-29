@@ -92,7 +92,7 @@ Always pass the designated `Model` tier whenever calling `invoke_subagent`:
   `"rotate_critic_recommended": true`.
 
 - `lets-read-topic-curator` (`Role: "Topic Index Curator"`,
-  `Model: "flash_lite"`): one-shot when `"topic_curation_needed": true`; kill
+  `Model: "flash"`): one-shot when `"topic_curation_needed": true`; kill
   immediately after `lets-read judge`.
 
 ## Mid-Chunk Resume Check (`lets-read status`)
@@ -205,7 +205,7 @@ turn** with 1-line notifications:
 
 - When `"topic_curation_needed": true`, also call `invoke_subagent` for
   one-shot `lets-read-topic-curator` (`Role: "Topic Index Curator"`,
-  `Model: "flash_lite"`) to read `current_topic_prompt.md` and write
+  `Model: "flash"`) to read `current_topic_prompt.md` and write
   `current_topic_response.md`.
 
 Park with `ZERO tool calls` outputting **only**

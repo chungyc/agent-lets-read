@@ -570,7 +570,7 @@ writeCurrentScriptPromptFile sessionDir st chunk = do
             ++ [ ""
                , wrapMarkdownBullet
                    78
-                   ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (listing every session file read beyond `current_script_prompt.md`) and no tool calls: `[SUBAGENT_DONE | Chunk "
+                   ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (listing every session file read beyond `current_script_prompt.md`) and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Chunk "
                        <> curPad
                        <> " | lets-read-script-writer] wrote current_script_response.md [Tools: read_file(...)]`"
                    )
@@ -644,7 +644,7 @@ writeWrapupScriptPromptFile sessionDir st = do
                , ""
                , wrapMarkdownBullet
                    78
-                   "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls: `[SUBAGENT_DONE | Wrapup | lets-read-script-writer] wrote current_script_response.md [Tools: read_file(...)]`"
+                   "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Wrapup | lets-read-script-writer] wrote current_script_response.md [Tools: read_file(...)]`"
                ]
   TIO.writeFile scriptPromptPath promptText
   pure scriptPromptPath
@@ -727,7 +727,7 @@ writeCurrentResearchPromptFile sessionDir st isWrapup strippedDraft = do
                    78
                    ( "1. Read "
                        <> step1Reads
-                       <> " (and call `read_file` in THIS turn on every `chunks/`, `entries/`, `predictions/`, or `archive/memory/` file you cite, listing all of them in `<!-- TOOLS: ... -->`). Pull ALL relevant material suggested by the internal draft above across every applicable category—earlier story passages (`chunks/chunk_XXXX.md`, including `chunk_(N-1).md` and verifying any elapsed-time spans or chapter-count claims against `chunks/by_chronology.md` and `chunks/chunk_XXXX.md`), prior Let's Read commentary entries, gags, discussions, or memory snapshots (`entries/chunk_XXXX.md`, `archive/memory/`), prior predictions (`predictions/pred_XXXX.md`, ONLY when the draft explicitly recalls or questions an earlier prediction/verdict, or on the Final Wrapup Round—do NOT sweep `predictions/by_topic.md` merely because a character or location appears in the scene), and external canon or real-world/literary reference works via neutral, non-spoiler `search_web` queries (never searching for the specific story being read)—including pulling the actual passage or canon fact when the draft misremembered a detail or substituted fanon. Keep the story-factual hierarchy explicit: explicit story text (`current_chunk.md`, `chunks/chunk_XXXX.md`, and Bullet 1 of `memory.md`) always takes precedence over external sources and canon regarding facts about this story itself; `search_web` establishes only what the external work states (explicitly note whenever a canon date, full name, or detail is unstated in the story text so far); and `predictions/`, `entries/`, and `archive/memory/` record earlier reader bets, reactions, and discussions rather than primary story fact."
+                       <> " (and call `read_file` in THIS turn on every `chunks/`, `entries/`, `predictions/`, or `archive/memory/` file you cite, listing all of them in `<!-- TOOLS: ... -->`). Pull ALL relevant material suggested by the internal draft above across every applicable category—earlier story passages (`chunks/chunk_XXXX.md`, including `chunk_(N-1).md` and verifying any elapsed-time spans or chapter-count claims against `chunks/by_chronology.md` and `chunks/chunk_XXXX.md`), prior Let's Read commentary entries, gags, discussions, or memory snapshots (`entries/chunk_XXXX.md`, `archive/memory/`), prior predictions (`predictions/pred_XXXX.md`, ONLY when the draft explicitly recalls or questions an earlier prediction/verdict, or on the Final Wrapup Round—do NOT sweep `predictions/by_topic.md` merely because a character or location appears in the scene), and external canon or real-world/literary reference works via neutral, non-spoiler `search_web` queries (never searching for the specific story being read, and never leaking unrevealed canon identities or future timeline beats—though when unlocked text explicitly sets this story *after* an already-named external work, completed plot events, endings, and statuses of already-named canon works and characters prior to this story's starting point are baseline context and should be verified via `search_web` when referenced)—including pulling the actual passage or canon fact when the draft misremembered a detail or substituted fanon. Keep the story-factual hierarchy explicit: explicit story text (`current_chunk.md`, `chunks/chunk_XXXX.md`, and Bullet 1 of `memory.md`) always takes precedence over external sources and canon regarding facts about this story itself; `search_web` establishes only what the external work states (explicitly note whenever a canon date, full name, or detail is unstated in the story text so far); and `predictions/`, `entries/`, and `archive/memory/` record earlier reader bets, reactions, and discussions rather than primary story fact."
                    )
                , ""
                , wrapMarkdownBullet
@@ -750,7 +750,7 @@ writeCurrentResearchPromptFile sessionDir st isWrapup strippedDraft = do
                , ""
                , wrapMarkdownBullet
                    78
-                   ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (adding `, search_web` inside `[Tools: ...]` only if invoked) and no tool calls: `[SUBAGENT_DONE | "
+                   ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (adding `, search_web` inside `[Tools: ...]` only if invoked) and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | "
                        <> (if isWrapup then "Wrapup" else "Chunk " <> curPadTxt)
                        <> " | lets-read-researcher] wrote current_research_response.md [Tools: read_file(...)]`"
                    )
@@ -900,7 +900,7 @@ writeCurrentPromptFile sessionDir st chunk = do
       step3Line =
         wrapMarkdownBullet
           78
-          ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (adding `, search_web` inside `[Tools: ...]` only if invoked) and no tool calls: `[SUBAGENT_DONE | Chunk "
+          ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (adding `, search_web` inside `[Tools: ...]` only if invoked) and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Chunk "
               <> curPad
               <> " | lets-read-blind-reader] wrote current_reader_response.md [Tools: read_file(current_chunk.md, memory.md, current_research.md, ...)]`"
           )
@@ -1006,7 +1006,7 @@ writeWrapupPromptFile sessionDir st = do
             , ""
             , "## Final Wrapup Instructions"
             , ""
-            , wrapMarkdownParagraph 78 "Read `memory.md`, `predictions/hall_of_fame.md`, `current_research.md`, `chunks/by_chronology.md`, and `entries/by_chronology.md` in parallel (verifying exact original `**Clue/Anomaly**` and `**Theory**` wording and full-story timeline progression rather than reconstructing from memory or 1-line index summaries), write line 1 as `<!-- TOOLS: read_file(...) -->` followed by `=== COMMENTARY ===` covering finale verdicts, whole-story retrospective, prediction scoreboard retrospective, and closing sign-off to `{{READER_RESPONSE_FILE}}` via `write_file` (`Overwrite: true`), and once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls: `[SUBAGENT_DONE | Wrapup | lets-read-blind-reader] wrote current_reader_response.md [Tools: read_file(memory.md, predictions/hall_of_fame.md, current_research.md, chunks/by_chronology.md, entries/by_chronology.md, ...)]`"
+            , wrapMarkdownParagraph 78 "Read `memory.md`, `predictions/hall_of_fame.md`, `current_research.md`, `chunks/by_chronology.md`, and `entries/by_chronology.md` in parallel (verifying exact original `**Clue/Anomaly**` and `**Theory**` wording and full-story timeline progression rather than reconstructing from memory or 1-line index summaries), write line 1 as `<!-- TOOLS: read_file(...) -->` followed by `=== COMMENTARY ===` covering finale verdicts, whole-story retrospective, prediction scoreboard retrospective, and closing sign-off to `{{READER_RESPONSE_FILE}}` via `write_file` (`Overwrite: true`), and once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Wrapup | lets-read-blind-reader] wrote current_reader_response.md [Tools: read_file(memory.md, predictions/hall_of_fame.md, current_research.md, chunks/by_chronology.md, entries/by_chronology.md, ...)]`"
             ]
   let substitutions =
         [ ("{{TOTAL_CHUNKS}}", jsonInt totalChunks)
@@ -1251,7 +1251,7 @@ writeCurrentJudgePromptFile sessionDir st = do
                , ""
                , wrapMarkdownParagraph
                    78
-                   ( "Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls: `[SUBAGENT_DONE | Chunk "
+                   ( "Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Chunk "
                        <> curPad
                        <> " | lets-read-prediction-judge] wrote current_judge_response.md`"
                    )
@@ -1311,7 +1311,7 @@ writeCurrentFactCheckPromptFile sessionDir st storySumTxt entrySumTxt = do
       step3 =
         wrapMarkdownBullet
           78
-          ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (adding `, search_web` inside `[Tools: ...]` only if invoked) and no tool calls: `[SUBAGENT_DONE | Chunk "
+          ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (adding `, search_web` inside `[Tools: ...]` only if invoked) and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Chunk "
               <> curPadTxt
               <> " | lets-read-fact-checker] wrote current_fact_check_response.md [Tools: read_file(current_chunk.md, entries/chunk_"
               <> curPadTxt
@@ -1454,7 +1454,7 @@ writeCurrentCriticPromptFile sessionDir st = do
                        <> coldStartReadNote
                        <> ", write `=== PERSONA & STYLE CRITIQUE ===` (`~100-150 words`) with the three required bullets (`- **[Persona & Lens]**`, `- **[What Worked | MINOR / MODERATE / STRONG]**`, and `- **[What Didn't Work | MINOR / MODERATE / STRONG]**`, rating the two weights independently) to `"
                        <> T.pack criticRespPath
-                       <> "` via `write_file` (`Overwrite: true`), and once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls: `[SUBAGENT_DONE | Chunk "
+                       <> "` via `write_file` (`Overwrite: true`), and once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Chunk "
                        <> curPadTxt
                        <> " | lets-read-commentary-critic] wrote current_critic_response.md`"
                    )
@@ -1519,7 +1519,7 @@ writeCurrentTopicPromptFile sessionDir st = do
               78
               ( "Read `memory.md` (and any `by_topic.md` index if needed), write `=== TOPIC MERGES ===` with `- <Canonical Topic> <= <Alias 1>, <Alias 2>` for true synonyms, spelling variants, or overly narrow `<Entity> <Scene Action>` one-offs (preserving distinct recurring characters, factions, locations, and plot threads as separate tags, or `- NONE` if all new topics should remain distinct) to `"
                   <> T.pack topicRespPath
-                  <> "` via `write_file` (`Overwrite: true`), and once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls: `[SUBAGENT_DONE | Chunk "
+                  <> "` via `write_file` (`Overwrite: true`), and once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Chunk "
                   <> curPadTxt
                   <> " | lets-read-topic-curator] wrote current_topic_response.md`"
               )
@@ -1612,7 +1612,7 @@ writeFactCheckDiscussionPromptFile sessionDir st peerQueries = do
                , ""
                , wrapMarkdownBullet
                    78
-                   ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (listing `read_file(...)`, `search_web`, or both inside `[Tools: ...]`) and no tool calls: `[SUBAGENT_DONE | Chunk "
+                   ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (listing `read_file(...)`, `search_web`, or both inside `[Tools: ...]`) and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | Chunk "
                        <> curPad
                        <> " (Discuss) | lets-read-blind-reader] wrote current_discussion_response.md [Tools: ...]`"
                    )
@@ -1726,7 +1726,7 @@ writeUserDiscussionPromptFile sessionDir st userMsg = do
                , ""
                , wrapMarkdownBullet
                    78
-                   ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (`[Tools: read_file(...)]` or `[Tools: none]`, adding `, search_web` only if invoked) and no tool calls: `[SUBAGENT_DONE | "
+                   ( "3. Once `write_file` succeeds, immediately end your turn with ONLY this 1-line completion notice (`[Tools: read_file(...)]` or `[Tools: none]`, adding `, search_web` only if invoked) and no tool calls (do not call `send_message`): `[SUBAGENT_DONE | "
                        <> discRoundTag
                        <> " | lets-read-blind-reader] wrote current_discussion_response.md [Tools: ...]`"
                    )

@@ -380,6 +380,17 @@ testRec3CallbackAndFactCheckAudits = withTempDir "rec3-callbacks" $ \tmp -> do
   (_, fcWarnsGood) <- auditFactCheckerClaims tmp 7 fcAuditWithPrior verifiedLinesGood []
   assertEq "Zero fact-check audit warnings when prior chunk read and quote matches" 0 (length fcWarnsGood)
 
+  let fcAuditPriorTurnOnly =
+        fcAuditNoPrior {staPriorTranscriptReadFiles = ["chunks/chunk_0002.md"]}
+  (_, fcWarnsStaleTurn) <-
+    auditFactCheckerClaims
+      tmp
+      7
+      fcAuditPriorTurnOnly
+      ["- [OK | Source: chunks/chunk_0002.md] Relied on earlier turn read without re-reading on this turn."]
+      []
+  assertEq "Flags earlier-chunk citation when chunk_0002.md was only read on a prior turn" 1 (length fcWarnsStaleTurn)
+
   (_, rejCnt) <-
     verifyAndFilterCriticFactBullets
       tmp
@@ -423,8 +434,10 @@ testRec10HiddenScriptAndResearchVerification = withTempDir "rec10-research" $ \t
     "Research prompt embeds stripped draft and enforces quarantine silence"
     ("Mara drop the brass key" `T.isInfixOf` rpTxt && "completely blind to this draft" `T.isInfixOf` normWs rpTxt)
   assertBool
-    "Research prompt states explicit story text takes precedence over external sources and canon"
-    ("takes precedence over external sources and canon" `T.isInfixOf` normWs rpTxt)
+    "Research prompt states explicit story text takes precedence over external sources and canon and clarifies pre-story baseline canon"
+    ( "takes precedence over external sources and canon" `T.isInfixOf` normWs rpTxt
+        && "explicitly sets this story *after* an already-named external work" `T.isInfixOf` normWs rpTxt
+    )
 
   createDirectoryIfMissing True (tmp </> "chunks")
   createDirectoryIfMissing True (tmp </> "entries")
@@ -544,3 +557,39 @@ testRec10HiddenScriptAndResearchVerification = withTempDir "rec10-research" $ \t
           readerAuditUsingPacket
   assertEq "Rotated reader reading chunk_0006.md + current_research.md satisfies rotation check" (Just True) mPrevRot
   assertEq "Citation of chunks/chunk_0001.md covered by current_research.md emits 0 warnings" 0 (length warnsCredited)
+
+  let readerAuditSkippedMemory =
+        readerAuditUsingPacket
+          { staReadFiles = ["current_chunk.md", "current_research.md"]
+          , staIsFirstTurnInTranscript = Just False
+          }
+      (_, _, warnsSkippedMem) =
+        auditReaderToolUsageWithResearch 6 False [] "Warm turn skipping memory.md." readerAuditSkippedMemory
+      readerAuditChunkAlias =
+        readerAuditUsingPacket
+          { staReadFiles = ["chunks/chunk_0006.md", "memory.md", "current_research.md"]
+          , staIsFirstTurnInTranscript = Just False
+          }
+      (_, _, warnsChunkAlias) =
+        auditReaderToolUsageWithResearch 6 False [] "Warm turn reading chunks/chunk_0006.md instead of current_chunk.md." readerAuditChunkAlias
+  assertBool
+    "Reader skipping memory.md emits 1 mandatory-read warning mentioning `memory.md`"
+    (length warnsSkippedMem == 1 && any ("`memory.md`" `T.isInfixOf`) warnsSkippedMem)
+  assertEq "Reader reading chunks/chunk_0006.md + memory.md satisfies mandatory current-chunk check" 0 (length warnsChunkAlias)
+
+  let readerAuditStaleResearch =
+        readerAuditUsingPacket
+          { staReadFiles = ["current_chunk.md", "memory.md"]
+          , staPriorTranscriptReadFiles = ["current_research.md"]
+          , staIsFirstTurnInTranscript = Just False
+          }
+      (_, _, warnsStaleResearch) =
+        auditReaderToolUsageWithResearch
+          6
+          False
+          [1]
+          "Calling back to the whistle in `chunks/chunk_0001.md`!"
+          readerAuditStaleResearch
+  assertBool
+    "current_research.md in staPriorTranscriptReadFiles only does not credit researchChunkRefs on a later turn"
+    (length warnsStaleResearch == 1 && any ("`chunks/chunk_0001.md`" `T.isInfixOf`) warnsStaleResearch)

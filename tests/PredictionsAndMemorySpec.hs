@@ -34,6 +34,7 @@ import LetsRead.Predictions
   , applyJudgeVerdictsWithFeedback
   , auditAndApplyPredictionUpdates
   , checkPredictionConcisenessIssues
+  , formatAuditEntryCallout
   , parsePredictionLine
   , renderHallOfFameMarkdown
   , renderPredSummaryBullet
@@ -1421,3 +1422,72 @@ testRec9PersistentActiveScreeningNotes = withTempDir "rec9-screening" $ \tmp -> 
       ( all (\p -> prOriginChunk p /= 2) (stPredictions stAfterRejDisc)
           && not ("Prediction Tracker Update" `T.isInfixOf` entry2AfterDisc)
       )
+
+  -- Regression check: cmdDiscuss without === PREDICTION UPDATES === never duplicates Gatekeeper Prediction Audit callouts
+  withTempDir "cmd-discuss-no-dup-audit" $ \dupTmp -> do
+    createDirectoryIfMissing True (dupTmp </> "entries")
+    createDirectoryIfMissing True (dupTmp </> "chunks")
+    let sampleAuditWarn =
+          "- **[PREDICTION CONCISENESS / SUB-CLAUSE OVERFLOW]**\n  - Issue: Inline quotes in `**Clue/Anomaly**`."
+        initialEntry3 =
+          "## Chunk 3/10\n\nCommentary.\n"
+            <> formatAuditEntryCallout [sampleAuditWarn]
+            <> "\n\n---\n\n"
+    TIO.writeFile (dupTmp </> "current_chunk.md") "Mara checked the pier.\n"
+    TIO.writeFile (dupTmp </> "chunks" </> "chunk_0003.md") "Mara checked the pier.\n"
+    TIO.writeFile (dupTmp </> "entries" </> "chunk_0003.md") initialEntry3
+    TIO.writeFile
+      (dupTmp </> "current_fact_check_questions.md")
+      "- **[Peer Verification Query | Cited Passage: chunks/chunk_0003.md | Verbatim Excerpt: \"Mara checked the pier.\"]** Re-check pier detail.\n"
+    saveState
+      dupTmp
+      ( (baseDummyState 10)
+          { stCurrentIndex = 3
+          , stCurrentRecorded = True
+          , stCurrentJudged = True
+          , stCurrentMeta = Just (chunkToMeta (dummyChunk 3 3 1 1))
+          , stPredictionAuditWarnings = [sampleAuditWarn]
+          }
+      )
+    TIO.writeFile
+      (dupTmp </> "current_discussion_response.md")
+      ( T.unlines
+          [ "<!-- TOOLS: read_file(current_discussion_prompt.md, chunks/chunk_0003.md) -->"
+          , "=== COMMENTARY ==="
+          , "Checked the page—only the pier is mentioned."
+          , ""
+          , "=== CHUNK SUMMARY ==="
+          , "- **[Discussion | Topics: Mara, Harbor]** Clarified pier detail."
+          ]
+      )
+    cmdDiscuss (DiscussOptions dupTmp Nothing Nothing Nothing Nothing Nothing Nothing)
+    TIO.writeFile
+      (dupTmp </> "current_discussion_response.md")
+      ( T.unlines
+          [ "<!-- TOOLS: none -->"
+          , "=== COMMENTARY ==="
+          , "Agreed, the pier detail sets up the next watch."
+          , ""
+          , "=== CHUNK SUMMARY ==="
+          , "- **[Discussion | Topics: Mara, Harbor]** Follow-up user exchange on the pier."
+          , ""
+          , "=== PREDICTION UPDATES ==="
+          , "- NONE"
+          ]
+      )
+    cmdDiscuss (DiscussOptions dupTmp Nothing Nothing Nothing Nothing (Just "Nice catch on the pier!") Nothing)
+    stAfterDupDisc <- loadState dupTmp
+    entry3AfterDiscs <- TIO.readFile (dupTmp </> "entries" </> "chunk_0003.md")
+    lastDiscAfterUser <- TIO.readFile (dupTmp </> "last_discussion_exchange.md")
+    let auditHeadingCount = length (T.splitOn "Gatekeeper Prediction Audit" entry3AfterDiscs) - 1
+    assertEq
+      "Gatekeeper Prediction Audit block renders exactly once in entries/chunk_0003.md across fact-check and user discussions"
+      1
+      auditHeadingCount
+    assertBool
+      "Stale record-turn prediction audit warning never leaks into last_discussion_exchange.md"
+      (not ("Gatekeeper Prediction Audit" `T.isInfixOf` lastDiscAfterUser))
+    assertEq
+      "stPredictionAuditWarnings remains preserved in SessionState for Chunk 4 prompt calibration"
+      [sampleAuditWarn]
+      (stPredictionAuditWarnings stAfterDupDisc)

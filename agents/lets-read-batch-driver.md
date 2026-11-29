@@ -64,8 +64,10 @@ Once your assigned slice (and Final Wrapup, if applicable) is complete:
    `lets-read-commentary-critic`) spawned during this batch.
 
 2. Do **not** read or paste `entries/`, `current_turn.md`, or `lets_read_log.md`
-   into your response; immediately end your turn with **only** this 1-line
-   plain-text summary:
+   into your response, and use `send_message` strictly to notify warm child
+   `lets-read-*` leaf subagents (**never** call `send_message` to your parent
+   caller); immediately end your turn with **ZERO tool calls**, outputting
+   **only** this 1-line plain-text summary:
 
    ```text
    [DRIVER_DONE | Batch <A>..<B> | lets-read-batch-driver] chunk=<N>/<Total>, active_predictions=<K>, wrapup_pending=<true|false>, is_finished=<true|false>

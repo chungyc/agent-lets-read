@@ -24,6 +24,7 @@ import LetsRead.Command.Common
   , readOptionalMemoryFile
   , removeFileIfExists
   , resolveCommentaryOrResponseWithRaw
+  , resolveRotateDriverRecommended
   , usage
   )
 import LetsRead.Index (applyTopicAliases)
@@ -39,9 +40,11 @@ import LetsRead.Memory
   , writeCurrentTurnFile
   )
 import LetsRead.Predictions
-  ( countActivePredictions
+  ( coalesceBulletLines
+  , countActivePredictions
   , formatAuditEntryCallout
   , formatPredictionTrackerCallout
+  , isPlaceholderLine
   , summarizeFinalPredictions
   , summarizeTurnPredictions
   )
@@ -212,7 +215,20 @@ cmdDiscuss opts = do
   unless entryExists $
     die ("Error: Recorded entry file not found: " ++ entryFile)
 
-  let (curated', rawPreds', _, auditBlocks, rawTrackerUpdates) =
+  let mEffectivePredUpdates =
+        case mParsedPredUpdates of
+          Nothing -> Nothing
+          Just rawPredsTxt ->
+            let nonBlankLines =
+                  [ trimmed
+                  | rawL <- coalesceBulletLines (T.lines rawPredsTxt)
+                  , let trimmed = T.strip rawL
+                  , not (T.null trimmed)
+                  ]
+             in if null nonBlankLines || all isPlaceholderLine nonBlankLines
+                  then Nothing
+                  else Just rawPredsTxt
+      (curated', rawPreds', _, auditBlocks, rawTrackerUpdates) =
         resolveAndAuditTurn
           curIdx
           (stTotalChunks st)
@@ -225,7 +241,7 @@ cmdDiscuss opts = do
           (stCuratedMemory st)
           (stPredictions st)
           (stPredictionAuditWarnings st)
-          mParsedPredUpdates
+          mEffectivePredUpdates
           finalMem
       curWasRejected =
         stCurrentJudged st
@@ -262,7 +278,7 @@ cmdDiscuss opts = do
             | isFactCheckDiscussion -> formatPeerFactCheckQuote u <> "\n"
             | otherwise -> formatUserQuote u <> "\n"
       trackerCallout = formatPredictionTrackerCallout trackerUpdates
-      auditCallout = formatAuditEntryCallout auditBlocks
+      auditCallout = if isJust mEffectivePredUpdates then formatAuditEntryCallout auditBlocks else ""
       replyBodyOnly = T.strip (stripLeadingChunkHeading replyText <> trackerCallout <> auditCallout)
       appendedSection = headingPrefix <> userBlock <> stripLeadingChunkHeading replyText <> trackerCallout <> auditCallout
       updatedEntry = baseEntry <> "\n\n" <> appendedSection <> "\n\n---\n\n"
@@ -334,7 +350,7 @@ cmdDiscuss opts = do
           (stEntryRecords st)
       memUpdated =
         isJust finalMem
-          || isJust mParsedPredUpdates
+          || isJust mEffectivePredUpdates
           || (parsedSummaries /= emptyParsedChunkSummaries)
           || (curated' /= stCuratedMemory st)
           || (preds' /= stPredictions st)
@@ -362,7 +378,8 @@ cmdDiscuss opts = do
       isChapEnd = not hasWrapup && maybe False metaIsChapterEnd (stCurrentMeta st)
       wrapupPending = storyChunksDone && not hasWrapup
       isFin = storyChunksDone && hasWrapup
-      chapLabel = formatTurnChapterLabel isWrapupTarget (chapNum, chapTitle, partNum, partsTotal)
+  rotateDriver <- resolveRotateDriverRecommended sessionDir st' (stCurrentJudged st' && not stillPending && not isWrapupTarget)
+  let chapLabel = formatTurnChapterLabel isWrapupTarget (chapNum, chapTitle, partNum, partsTotal)
       turnWords =
         if isFactCheckDiscussion
           then countWords (stripTrailingEntryRule updatedEntry)
@@ -403,6 +420,7 @@ cmdDiscuss opts = do
       , ("word_count", jsonInt turnWords)
       , ("prediction_summary", jsonStr predSummary)
       , ("is_chapter_end", jsonBool isChapEnd)
+      , ("rotate_driver_recommended", jsonBool rotateDriver)
       , ("is_finished", jsonBool isFin)
       , ("wrapup_pending", jsonBool wrapupPending)
       , ("fact_check_discussion_resolved", jsonBool isFactCheckDiscussion)

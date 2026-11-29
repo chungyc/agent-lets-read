@@ -8,7 +8,10 @@ import Control.Monad (forM_)
 import Data.List (isInfixOf)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
-import LetsRead.Chunker (buildChunksFromSource)
+import LetsRead.Chunker
+  ( buildChunksFromSource
+  , computeShouldRotateDriver
+  )
 import LetsRead.Predictions
   ( summarizeFinalPredictions
   , summarizeTurnPredictions
@@ -20,6 +23,7 @@ import LetsRead.Types
   , PredictionStatus (..)
   , ResolutionMeta (..)
   , SessionState (..)
+  , StoryChunkRecord (..)
   , chunkToMeta
   , formatTurnChapterLabel
   , loadState
@@ -42,6 +46,8 @@ import TestHarness
   ( assertBool
   , assertEq
   , baseDummyState
+  , dummyChunk
+  , normWs
   , withTempDir
   )
 
@@ -186,6 +192,29 @@ testVaultAndChunker = withTempDir "vault" $ \tmp -> do
     , formatTurnChapterLabel True (2, "Departure", 1, 2)
     )
 
+  let sixOnePartHistory =
+        [ StoryChunkRecord i i ("Chap " <> T.pack (show i)) 1 1 ["Harbor"] "Summary."
+        | i <- [1 .. 6]
+        ]
+      tenMidChapHistory =
+        [ StoryChunkRecord i 1 "Chap 1" i 12 ["Harbor"] "Summary."
+        | i <- [1 .. 10]
+        ]
+  assertBool
+    "computeShouldRotateDriver rotates at chapter start after 6 chunks when > 2 chunks remain"
+    (computeShouldRotateDriver 13 sixOnePartHistory (chunkToMeta (dummyChunk 7 7 1 1)))
+  assertBool
+    "computeShouldRotateDriver avoids resetting warm reader mid-chapter at 6 chunks"
+    (not (computeShouldRotateDriver 13 sixOnePartHistory (chunkToMeta (dummyChunk 7 6 2 3))))
+  assertBool
+    "computeShouldRotateDriver folds <= 2 remaining chunks into active driver slice"
+    ( not (computeShouldRotateDriver 8 sixOnePartHistory (chunkToMeta (dummyChunk 7 7 1 1)))
+        && computeShouldRotateDriver 9 sixOnePartHistory (chunkToMeta (dummyChunk 7 7 1 1))
+    )
+  assertBool
+    "computeShouldRotateDriver enforces 10-chunk mid-chapter safety ceiling"
+    (computeShouldRotateDriver 20 tenMidChapHistory (chunkToMeta (dummyChunk 11 1 11 12)))
+
 testRec1OrchestratorGuardrails :: IO ()
 testRec1OrchestratorGuardrails = do
   assertBool
@@ -215,7 +244,7 @@ testRec1OrchestratorGuardrails = do
             , ("lets-read-prediction-judge.md", "name: lets-read-prediction-judge", "model: inherit")
             , ("lets-read-fact-checker.md", "name: lets-read-fact-checker", "model: inherit")
             , ("lets-read-commentary-critic.md", "name: lets-read-commentary-critic", "model: inherit")
-            , ("lets-read-topic-curator.md", "name: lets-read-topic-curator", "model: flash_lite")
+            , ("lets-read-topic-curator.md", "name: lets-read-topic-curator", "model: flash")
             ]
           driverFiles =
             [ ("lets-read-interactive-driver.md", "name: lets-read-interactive-driver")
@@ -254,6 +283,7 @@ testRec1OrchestratorGuardrails = do
               && "send_message" `T.isInfixOf` drvTxt
               && "manage_subagents" `T.isInfixOf` drvTxt
               && "driver-pipeline.md" `T.isInfixOf` drvTxt
+              && "parent caller" `T.isInfixOf` normWs drvTxt
               && "[HOST_WAIT |" `T.isInfixOf` drvTxt
               && "[DRIVER_DONE |" `T.isInfixOf` drvTxt
           )
@@ -449,8 +479,9 @@ testRec1OrchestratorGuardrails = do
       (ecJ1, outJ1, _) <- readProcessWithExitCode binPath ["judge", "--session", sessDir] ""
       assertEq "CLI judge (no topic-curator) exit 0" ExitSuccess ecJ1
       assertBool
-        "judge includes is_chapter_end, compact turn metadata, and omits topic-curator kill prompt when unused"
+        "judge includes is_chapter_end, rotate_driver_recommended, compact turn metadata, and omits topic-curator kill prompt when unused"
         ( "\"is_chapter_end\": true" `isInfixOf` outJ1
+            && "\"rotate_driver_recommended\": false" `isInfixOf` outJ1
             && "\"chapter_label\": \"Chapter 1: Harbor\"" `isInfixOf` outJ1
             && "\"prediction_summary\": \"1 new staked; 1 active\"" `isInfixOf` outJ1
             && "\"current_turn_file\":" `isInfixOf` outJ1
@@ -493,11 +524,12 @@ testRec1OrchestratorGuardrails = do
       pipelineTxt <- TIO.readFile (repoDir </> "references" </> "driver-pipeline.md")
       let (_, fromStep4Interactive) = T.breakOn "\n#### Interactive Mode\n" skillTxt
       assertBool
-        "SKILL.md delegates Interactive Mode and Batch Mode to lets-read-*-driver with compact current_turn.md and delta last_discussion_exchange.md rules"
+        "SKILL.md delegates Interactive Mode and Batch Mode to lets-read-*-driver with rotate_driver_recommended, compact current_turn.md, and delta last_discussion_exchange.md rules"
         ( "lets-read-interactive-driver" `T.isInfixOf` skillTxt
             && "lets-read-batch-driver" `T.isInfixOf` skillTxt
             && not ("driver-pipeline.md" `T.isInfixOf` skillTxt)
-            && "chunks_in_driver >= 8" `T.isInfixOf` skillTxt
+            && "rotate_driver_recommended=true" `T.isInfixOf` skillTxt
+            && not ("chunks_in_driver" `T.isInfixOf` skillTxt)
             && "[DRIVER_DONE |" `T.isInfixOf` skillTxt
             && "current_turn.md" `T.isInfixOf` skillTxt
             && "last_discussion_exchange.md" `T.isInfixOf` skillTxt
@@ -505,8 +537,10 @@ testRec1OrchestratorGuardrails = do
             && "invoke_subagent" `T.isInfixOf` fst (T.breakOn "\n#### Batch Mode\n" fromStep4Interactive)
         )
       assertBool
-        "lets-read-interactive-driver.md carries compact turn metadata in [DRIVER_DONE | and forbids reading current_turn.md"
-        ( "chapter_label=" `T.isInfixOf` interactiveDrvTxt
+        "lets-read-interactive-driver.md carries rotate_driver_recommended and compact turn metadata in [DRIVER_DONE | and forbids reading current_turn.md"
+        ( "rotate_driver_recommended=" `T.isInfixOf` interactiveDrvTxt
+            && not ("chunks_in_driver" `T.isInfixOf` interactiveDrvTxt)
+            && "chapter_label=" `T.isInfixOf` interactiveDrvTxt
             && "predictions=" `T.isInfixOf` interactiveDrvTxt
             && "current_turn_file=" `T.isInfixOf` interactiveDrvTxt
             && "story_chunk_file=" `T.isInfixOf` interactiveDrvTxt
@@ -515,8 +549,9 @@ testRec1OrchestratorGuardrails = do
       let (_, fromProc2) = T.breakOn "## Procedure 2: Final Wrapup Round" pipelineTxt
           (_, fromProc3) = T.breakOn "## Procedure 3: User Discussion Turn" pipelineTxt
       assertBool
-        "driver-pipeline.md separates Reading Chunk, Final Wrapup, and User Discussion procedures with invoke_subagent fallbacks"
+        "driver-pipeline.md separates Reading Chunk, Final Wrapup, and User Discussion procedures with invoke_subagent fallbacks and flash topic curator"
         ( "## Procedure 1: Single Reading Chunk" `T.isInfixOf` pipelineTxt
+            && not ("flash_lite" `T.isInfixOf` pipelineTxt)
             && not (T.null fromProc2)
             && not (T.null fromProc3)
             && "invoke_subagent" `T.isInfixOf` fst (T.breakOn "## Procedure 3" fromProc2)
@@ -576,8 +611,12 @@ testRec1OrchestratorGuardrails = do
       (ecRec2, outRec2, errRec2) <- readProcessWithExitCode binPath ["record", "--session", sessDir] ""
       assertEq ("CLI record chunk 2/2 exit 0 (" ++ errRec2 ++ ")") ExitSuccess ecRec2
       assertBool
-        "record credits chunk_0001.md verified in current_research.md with 0 callback audit warnings"
-        ("\"reader_callback_audit_warnings_count\": 0" `isInfixOf` outRec2)
+        "record credits chunk_0001.md verified in current_research.md with 0 callback audit warnings and hints Model: \"flash\" for topic-curator"
+        ( "\"reader_callback_audit_warnings_count\": 0" `isInfixOf` outRec2
+            && "\"topic_curation_needed\": true" `isInfixOf` outRec2
+            && "lets-read-topic-curator (Model: \\\"flash\\\")" `isInfixOf` outRec2
+            && not ("flash_lite" `isInfixOf` outRec2)
+        )
 
       TIO.writeFile
         (sessDir </> "current_judge_response.md")
@@ -805,6 +844,7 @@ testRec1OrchestratorGuardrails = do
             && "\"current_turn_file\":" `isInfixOf` outRecWrap
             && "[DRIVER_DONE | ...]" `isInfixOf` outRecWrap
             && "\"is_chapter_end\": false" `isInfixOf` outRecWrap
+            && "\"rotate_driver_recommended\": false" `isInfixOf` outRecWrap
             && "\"wrapup_pending\": false" `isInfixOf` outRecWrap
             && "\"is_finished\": true" `isInfixOf` outRecWrap
         )

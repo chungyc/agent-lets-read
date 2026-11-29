@@ -164,10 +164,10 @@ Keep the active `lets-read-interactive-driver` idle while waiting for user
 discussion so follow-up questions talk to the warm `lets-read-blind-reader`.
 Before sending a new `ADVANCE` request (**never** before `DISCUSS` and **never**
 when `wrapup_pending=true`), if an active `lets-read-interactive-driver`
-reported `chunks_in_driver >= 8`—or `chunks_in_driver >= 6` with
-`is_chapter_end=true`—terminate that driver via
-`manage_subagents(Action: "kill")` (which automatically terminates its
-descendant leaf subagents) so a fresh driver starts cleanly on the next chunk.
+reported `rotate_driver_recommended=true` in its most recent `[DRIVER_DONE |
+...]`, terminate that driver via `manage_subagents(Action: "kill")` (which
+automatically terminates its descendant leaf subagents) so a fresh driver starts
+cleanly on the next chunk.
 
 ##### 2. Advancing One Chunk or Final Wrapup (`ADVANCE`)
 

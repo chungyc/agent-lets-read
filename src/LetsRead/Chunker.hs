@@ -7,6 +7,7 @@ module LetsRead.Chunker
   , buildChunksFromSource
   , computeShouldRotate
   , computeShouldRotateMeta
+  , computeShouldRotateDriver
   ) where
 
 import Control.Monad (when)
@@ -319,3 +320,30 @@ computeShouldRotateMeta history meta =
              )
                || chunksSinceRotation >= 15
            )
+
+computeShouldRotateDriver :: Int -> [StoryChunkRecord] -> ChunkMeta -> Bool
+computeShouldRotateDriver totalChunks history nextMeta =
+  let nextIdx = metaChunkIndex nextMeta
+      curIdx = nextIdx - 1
+      priorEntries =
+        sortOn
+          scrChunkIndex
+          [ e
+          | e <- history
+          , scrChunkIndex e > 1
+          , scrChunkIndex e < nextIdx
+          ]
+      shouldRotAt isChapStart partsInChap sinceLast =
+        (isChapStart && (sinceLast >= 6 || sinceLast + partsInChap > 9))
+          || sinceLast >= 10
+      stepLastRot lastRot e =
+        let idx = scrChunkIndex e
+            sinceLast = idx - lastRot
+            rotatedHere = shouldRotAt (scrPartInChapter e == 1) (scrPartsInChapter e) sinceLast
+         in if rotatedHere then idx else lastRot
+      lastRotIdx = foldl' stepLastRot 1 priorEntries
+      chunksSinceRotation = nextIdx - lastRotIdx
+   in nextIdx > 1
+        && curIdx < totalChunks
+        && (totalChunks - curIdx > 2)
+        && shouldRotAt (metaIsChapterStart nextMeta) (metaPartsInChapter nextMeta) chunksSinceRotation

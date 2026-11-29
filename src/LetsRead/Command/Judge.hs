@@ -26,6 +26,7 @@ import LetsRead.Command.Common
   , removeFileIfExists
   , resolveOptionalResponse
   , resolveRequiredResponse
+  , resolveRotateDriverRecommended
   , usage
   )
 import LetsRead.Index
@@ -276,7 +277,8 @@ cmdJudge opts = do
   let storyChunksDone = curIdx >= stTotalChunks st
       isChapEnd = maybe False metaIsChapterEnd (stCurrentMeta st)
       isFin = storyChunksDone && hasWrapup && not factCheckPending
-      statusStr = if factCheckPending then "awaiting_fact_check_response" else "judged"
+  rotateDriver <- resolveRotateDriverRecommended sessionDir st' (not factCheckPending && not hasWrapup)
+  let statusStr = if factCheckPending then "awaiting_fact_check_response" else "judged"
       topicKillPrefix =
         if usedTopicCurator
           then "Kill the finished one-shot lets-read-topic-curator subagent immediately via manage_subagents(Action: \"kill\")! "
@@ -311,6 +313,7 @@ cmdJudge opts = do
       , ("word_count", jsonInt turnWords)
       , ("prediction_summary", jsonStr predSummary)
       , ("is_chapter_end", jsonBool isChapEnd)
+      , ("rotate_driver_recommended", jsonBool rotateDriver)
       , ("is_finished", jsonBool isFin)
       , ("wrapup_recorded", jsonBool hasWrapup)
       , ("wrapup_pending", jsonBool (storyChunksDone && not hasWrapup && not factCheckPending))

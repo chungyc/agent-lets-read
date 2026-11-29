@@ -19,6 +19,7 @@ module LetsRead.Command.Common
   , resolveCommentaryOrResponseWithRaw
   , readOptionalMemoryFile
   , currentChunkMetaTuple
+  , resolveRotateDriverRecommended
   ) where
 
 import Control.Concurrent (threadDelay)
@@ -26,17 +27,21 @@ import Control.Exception (IOException, catch)
 import Control.Monad (unless, when)
 import Data.Text (Text)
 import qualified Data.Text as T
+import LetsRead.Chunker (computeShouldRotateDriver)
 import LetsRead.Memory (parseCombinedResponse)
 import LetsRead.Types
   ( ChunkMeta (..)
   , ParsedChunkSummaries
   , SessionState (..)
+  , chunkToMeta
   , emptyParsedChunkSummaries
+  , loadVaultChunk
   , readTextFileSafe
   )
 import LetsRead.Verification (extractSubagentLogResponse)
 import System.Directory (doesFileExist, removeFile)
 import System.Exit (die)
+import System.FilePath ((</>))
 
 -- | Full CLI usage and command synopsis printed on @--help@ or argument errors.
 usage :: String
@@ -208,3 +213,22 @@ currentChunkMetaTuple st =
   case stCurrentMeta st of
     Just m -> (metaChapterNumber m, metaChapterTitle m, metaPartInChapter m, metaPartsInChapter m)
     Nothing -> (1, "Chapter ?", 1, 1)
+
+-- | Compute whether the active @lets-read-interactive-driver@ should rotate
+-- lazily before the next @ADVANCE@ turn, synchronized with reader chapter-start
+-- boundaries while folding a @<= 2@ chunk tail into the active driver slice.
+resolveRotateDriverRecommended :: FilePath -> SessionState -> Bool -> IO Bool
+resolveRotateDriverRecommended sessionDir st canRotateNow
+  | not canRotateNow = pure False
+  | stCurrentIndex st < 1 = pure False
+  | stCurrentIndex st >= stTotalChunks st = pure False
+  | stTotalChunks st - stCurrentIndex st <= 2 = pure False
+  | otherwise = do
+      let vaultPath = sessionDir </> ".vault.bin"
+          nextIdx = stCurrentIndex st + 1
+      hasVault <- doesFileExist vaultPath
+      if not hasVault
+        then pure False
+        else do
+          nextChunk <- loadVaultChunk vaultPath nextIdx
+          pure (computeShouldRotateDriver (stTotalChunks st) (stStoryRecords st) (chunkToMeta nextChunk))

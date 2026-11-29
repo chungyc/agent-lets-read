@@ -765,17 +765,37 @@ auditReaderToolUsage curIdx shouldRotateRecommended =
 auditReaderToolUsageWithResearch :: Int -> Bool -> [Int] -> Text -> SubagentToolAudit -> (Maybe Bool, Int, [Text])
 auditReaderToolUsageWithResearch curIdx shouldRotateRecommended researchChunkRefs commAndPredText audit =
   let allReadFiles = staReadFiles audit ++ staPriorTranscriptReadFiles audit
-      didReadResearchPacket =
+      readPriorChunks = nub [n | f <- staReadFiles audit, Just n <- [isStoryChunkFileRef f], n < curIdx]
+      curTurnChunkRefs = nub [n | f <- staReadFiles audit, Just n <- [isStoryChunkFileRef f]]
+      hasFileBase targetBase =
         any
           ( \f ->
-              takeFileName (stripFileUriPrefix (T.unpack (T.strip f))) == "current_research.md"
+              takeFileName (stripFileUriPrefix (T.unpack (T.strip f))) == targetBase
           )
-          allReadFiles
+          (staReadFiles audit)
+      isBareReadReceipt =
+        null (staReadFiles audit)
+          && staUsedVerificationTools audit == Just True
+          && staUsedSearchWeb audit /= Just True
+      didReadResearchPacket = isBareReadReceipt || hasFileBase "current_research.md"
       creditedResearchChunks =
         if didReadResearchPacket
           then [n | n <- researchChunkRefs, n < curIdx]
           else []
-      readPriorChunks = nub [n | f <- staReadFiles audit, Just n <- [isStoryChunkFileRef f], n < curIdx]
+      didReadCurChunk = isBareReadReceipt || hasFileBase "current_chunk.md" || curIdx `elem` curTurnChunkRefs
+      didReadMemory = isBareReadReceipt || hasFileBase "memory.md"
+      missingMandatoryFiles =
+        ["`current_chunk.md`" | not didReadCurChunk]
+          ++ ["`memory.md`" | not didReadMemory]
+      curPad = T.pack (padChunkNumber curIdx)
+      mandatoryWarn =
+        [ "- **[Callback & Continuity Audit (`LetsRead`)]** Chunk "
+            <> curPad
+            <> " omitted mandatory `read_file` receipt(s) for "
+            <> T.intercalate " and " missingMandatoryFiles
+            <> ". Always read `current_chunk.md`, `memory.md`, and `current_research.md` on every reading turn before writing your response."
+        | not (null missingMandatoryFiles)
+        ]
       allKnownReadChunks =
         nub $
           [ n
@@ -785,39 +805,41 @@ auditReaderToolUsageWithResearch curIdx shouldRotateRecommended researchChunkRef
           ]
             ++ creditedResearchChunks
       callbackCount = length readPriorChunks
-   in if staSource audit == "unavailable" || curIdx <= 1
+   in if staSource audit == "unavailable"
         then (Nothing, callbackCount, [])
         else
-          let didReadPrev = (curIdx - 1) `elem` readPriorChunks
-              isFreshRotation =
-                case staIsFirstTurnInTranscript audit of
-                  Just isFirst -> isFirst
-                  Nothing -> shouldRotateRecommended
-              curPad = T.pack (padChunkNumber curIdx)
-              prevPad = T.pack (padChunkNumber (curIdx - 1))
-              rotWarn =
-                [ "- **[Callback & Continuity Audit (`LetsRead`)]** Newly rotated `lets-read-blind-reader` on Chunk "
-                    <> curPad
-                    <> " did not call `read_file` on `chunks/chunk_"
-                    <> prevPad
-                    <> ".md`. On rotated turns (`Chunk > 1`), read `chunks/chunk_(N-1).md` before writing your response so continuity stays anchored in primary text."
-                | isFreshRotation && not didReadPrev
-                ]
-              unverifiedExplicitRefs =
-                [ n
-                | n <- extractExplicitStoryChunkRefs commAndPredText
-                , n < curIdx
-                , n `notElem` allKnownReadChunks
-                ]
-              citeWarn =
-                [ "- **[Callback & Continuity Audit (`LetsRead`)]** Chunk "
-                    <> curPad
-                    <> " cited earlier story chunk file(s) ("
-                    <> T.intercalate ", " ["`chunks/chunk_" <> T.pack (padChunkNumber n) <> ".md`" | n <- unverifiedExplicitRefs]
-                    <> ") without a `read_file` receipt. Verify earlier-chunk callbacks via `read_file` on `chunks/chunk_XXXX.md` rather than relying on `memory.md`."
-                | not (null unverifiedExplicitRefs)
-                ]
-           in (Just didReadPrev, callbackCount, rotWarn ++ citeWarn)
+          if curIdx <= 1
+            then (Nothing, callbackCount, mandatoryWarn)
+            else
+              let didReadPrev = (curIdx - 1) `elem` readPriorChunks
+                  isFreshRotation =
+                    case staIsFirstTurnInTranscript audit of
+                      Just isFirst -> isFirst
+                      Nothing -> shouldRotateRecommended
+                  prevPad = T.pack (padChunkNumber (curIdx - 1))
+                  rotWarn =
+                    [ "- **[Callback & Continuity Audit (`LetsRead`)]** Newly rotated `lets-read-blind-reader` on Chunk "
+                        <> curPad
+                        <> " did not call `read_file` on `chunks/chunk_"
+                        <> prevPad
+                        <> ".md`. On rotated turns (`Chunk > 1`), read `chunks/chunk_(N-1).md` before writing your response so continuity stays anchored in primary text."
+                    | isFreshRotation && not didReadPrev
+                    ]
+                  unverifiedExplicitRefs =
+                    [ n
+                    | n <- extractExplicitStoryChunkRefs commAndPredText
+                    , n < curIdx
+                    , n `notElem` allKnownReadChunks
+                    ]
+                  citeWarn =
+                    [ "- **[Callback & Continuity Audit (`LetsRead`)]** Chunk "
+                        <> curPad
+                        <> " cited earlier story chunk file(s) ("
+                        <> T.intercalate ", " ["`chunks/chunk_" <> T.pack (padChunkNumber n) <> ".md`" | n <- unverifiedExplicitRefs]
+                        <> ") without a `read_file` receipt. Verify earlier-chunk callbacks via `read_file` on `chunks/chunk_XXXX.md` rather than relying on `memory.md`."
+                    | not (null unverifiedExplicitRefs)
+                    ]
+               in (Just didReadPrev, callbackCount, mandatoryWarn ++ rotWarn ++ citeWarn)
 
 auditFactCheckerClaims :: FilePath -> Int -> SubagentToolAudit -> [Text] -> [Text] -> IO ([Text], [Text])
 auditFactCheckerClaims sessionDir curIdx audit verifiedLogBullets factBullets = do
@@ -830,7 +852,7 @@ auditFactCheckerClaims sessionDir curIdx audit verifiedLogBullets factBullets = 
   let allKnownReadChunks =
         nub
           [ n
-          | f <- staReadFiles audit ++ staPriorTranscriptReadFiles audit
+          | f <- staReadFiles audit
           , Just n <- [isStoryChunkFileRef f]
           ]
       hasSearchWebCall = fromMaybe True (staUsedSearchWeb audit)

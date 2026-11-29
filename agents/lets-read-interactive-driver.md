@@ -34,10 +34,6 @@ waiting on leaf subagents).
 
 ## Command Dispatch (`ADVANCE` vs. `DISCUSS`)
 
-Track `chunks_in_driver` (the count of reading chunks completed in this driver
-conversation, starting at `0` and incrementing by `1` on each completed reading
-chunk).
-
 ### `ADVANCE` (1 Reading Chunk or Final Wrapup)
 
 - If `status` (or the previous turn) reports an interrupted mid-chunk state
@@ -48,7 +44,8 @@ chunk).
 
 - Otherwise, if `"is_finished": true`, do **not** call `lets-read next`;
   immediately return the 1-line `[DRIVER_DONE | Wrapup | ...]` summary with
-  `status=wrapup_recorded` and `is_finished=true`.
+  `status=wrapup_recorded`, `rotate_driver_recommended=false`, and
+  `is_finished=true`.
 
 - Otherwise, if `"wrapup_pending": true`, execute **Procedure 2 (Final Wrapup
   Round)** in `driver-pipeline.md` through `lets-read record`
@@ -57,11 +54,10 @@ chunk).
 - Otherwise, execute **Procedure 1 (Single Reading Chunk)** in
   `driver-pipeline.md` for **strictly 1 chunk** (`next` -> `script` ->
   `research` -> `record` -> parallel reviewers -> `judge` -> optional fact-check
-  peer query `discuss`), incrementing `chunks_in_driver` by `1`. **Never**
-  advance to a second chunk on the same request, and when Chunk `N/N` finishes
-  `judge` (and any fact-check `discuss`), **stop and return** with
-  `wrapup_pending=true` so the user can read and discuss Chunk `N/N` before the
-  Final Wrapup Round.
+  peer query `discuss`). **Never** advance to a second chunk on the same
+  request, and when Chunk `N/N` finishes `judge` (and any fact-check `discuss`),
+  **stop and return** with `wrapup_pending=true` so the user can read and
+  discuss Chunk `N/N` before the Final Wrapup Round.
 
 ### `DISCUSS` (User Comment or Question)
 
@@ -86,21 +82,24 @@ Execute **Procedure 3 (User Discussion Turn)** in `driver-pipeline.md` using
 
 Do **not** call `read_file` on `current_turn.md`,
 `last_discussion_exchange.md`, `entries/chunk_XXXX.md`, or `entries/wrapup.md`,
-and **never** copy commentary or discussion prose into your response. Once the
-requested turn's final `lets-read` CLI command (`judge`, `discuss`, or wrapup
-`record`) exits `0` (and any one-shot `lets-read-topic-curator` is killed),
-immediately end your turn with **only** this 1-line plain-text summary using the
-fields from that command's JSON output:
+and **never** copy commentary or discussion prose into your response. Use
+`send_message` strictly to notify warm child `lets-read-*` leaf subagents—**never**
+call `send_message` to your parent caller. Once the requested turn's final
+`lets-read` CLI command (`judge`, `discuss`, or wrapup `record`) exits `0` (and
+any one-shot `lets-read-topic-curator` is killed), immediately end your turn
+with **ZERO tool calls**, outputting **only** this 1-line plain-text summary
+using the fields from that command's JSON output:
 
 - For an `ADVANCE` request, `<round>` is **always** `Chunk NNNN` (with
   `status=judged`, even when Step 7 `lets-read discuss` ran internally to
   resolve a `fact_check_discussion_pending` peer query) or `Wrapup` (with
-  `status=wrapup_recorded` and `story_chunk_file=none`).
+  `status=wrapup_recorded`, `rotate_driver_recommended=false`, and
+  `story_chunk_file=none`).
 
 - For a `DISCUSS` request, `<round>` is `Chunk NNNN (Discuss)` or
   `Wrapup (Discuss)` (with `status=discussed`, appending
   `, last_discussion_file=<last_discussion_file>`).
 
 ```text
-[DRIVER_DONE | <round> | lets-read-interactive-driver] status=<judged|discussed|wrapup_recorded>, chunk=<N>/<Total>, chunks_in_driver=<M>, is_chapter_end=<true|false>, wrapup_pending=<true|false>, is_finished=<true|false>, session_dir=<session_dir>, chapter_label="<chapter_label>", word_count=<W>, predictions="<prediction_summary>", current_turn_file=<current_turn_file>, story_chunk_file=<story_chunk_file|none>, entry_file=<entry_path>[, last_discussion_file=<last_discussion_file>]
+[DRIVER_DONE | <round> | lets-read-interactive-driver] status=<judged|discussed|wrapup_recorded>, chunk=<N>/<Total>, rotate_driver_recommended=<true|false>, is_chapter_end=<true|false>, wrapup_pending=<true|false>, is_finished=<true|false>, session_dir=<session_dir>, chapter_label="<chapter_label>", word_count=<W>, predictions="<prediction_summary>", current_turn_file=<current_turn_file>, story_chunk_file=<story_chunk_file|none>, entry_file=<entry_path>[, last_discussion_file=<last_discussion_file>]
 ```

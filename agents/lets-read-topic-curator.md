@@ -7,7 +7,7 @@ description: >-
   topic indexes cohesive.
 subagent: true
 mainAgent: false
-model: flash_lite
+model: flash
 tools: [read_file, write_file]
 ---
 

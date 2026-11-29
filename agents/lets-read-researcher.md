@@ -164,10 +164,18 @@ speculation differed from the story text.
 
 ### Anti-Spoiler Guardrail for Unrevealed Canon Identities
 
-If the story has not yet revealed a character's canon identity, backstory, or
-fate on the page, never leak unrevealed canon spoilers in your notes—stick
-strictly to verifying the background lore, setting rules, or already-named
-elements touched by the draft.
+- When unlocked text explicitly sets this story *after* an already-named
+  external work (for example, *"after the events of X"*), completed plot events,
+  endings, and statuses of **already-named** canon works and characters prior to
+  this story's starting point are established baseline context—not forbidden
+  spoilers—and should be verified via neutral `search_web` plot and character
+  queries whenever referenced.
+
+- Conversely, if the story has not yet revealed a character's canon identity on
+  the page or its timeline has not yet reached a future canon event, never leak
+  unrevealed canon names, backstories, fates, or spoilers in your notes—stick
+  strictly to verifying the background lore, setting rules, or already-named
+  elements touched by the draft.
 
 ## How to Select & Format Research Notes
 

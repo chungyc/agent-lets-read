@@ -224,6 +224,7 @@ cmdRecord opts = do
           , ("word_count", jsonInt wrapupWords)
           , ("prediction_summary", jsonStr wrapupPredSummary)
           , ("is_chapter_end", jsonBool False)
+          , ("rotate_driver_recommended", jsonBool False)
           , ("is_finished", jsonBool True)
           , ("wrapup_recorded", jsonBool True)
           , ("wrapup_pending", jsonBool False)
@@ -409,7 +410,7 @@ cmdRecord opts = do
           nextHint =
             if curateTopics
               then
-                "Notify lets-read-prediction-judge, lets-read-fact-checker, lets-read-commentary-critic (Model: \"inherit\" when invoking), and one-shot lets-read-topic-curator (Model: \"flash_lite\") in parallel with 1-line messages to read their prompt files and write their current_*_response.md files, then park with ZERO tool calls outputting ONLY '[HOST_WAIT | Chunk "
+                "Notify lets-read-prediction-judge, lets-read-fact-checker, lets-read-commentary-critic (Model: \"inherit\" when invoking), and one-shot lets-read-topic-curator (Model: \"flash\") in parallel with 1-line messages to read their prompt files and write their current_*_response.md files, then park with ZERO tool calls outputting ONLY '[HOST_WAIT | Chunk "
                   <> curPad
                   <> " | judge | 0/4 idle | pending: lets-read-prediction-judge, lets-read-fact-checker, lets-read-commentary-critic, lets-read-topic-curator]' (updating the idle count and pending list on intermediate wakeups) until ALL 4 '[SUBAGENT_DONE | Chunk "
                   <> curPad
